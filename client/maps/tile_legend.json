@@ -1,0 +1,13 @@
+{
+  ".": { "ground": 0 },
+  ",": { "ground": 1 },
+  "f": { "ground": 2 },
+  "p": { "ground": 3 },
+  "w": { "ground": 4, "shore": 5, "solid": true },
+  "b": { "ground": 6 },
+  "T": { "ground": 0, "prop": "tree", "solid": true },
+  "R": { "ground": 0, "prop": "rock", "solid": true },
+  "B": { "ground": 0, "prop": "bush", "solid": true },
+  "F": { "ground": 0, "prop": "fence", "solid": true },
+  "S": { "ground": 3, "prop": "sign", "solid": true }
+}

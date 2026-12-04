@@ -1,0 +1,32 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://scripts/player/player.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/player/player_sprite.gd" id="2"]
+[ext_resource type="Texture2D" path="res://assets/characters/player.png" id="3"]
+[ext_resource type="Script" path="res://scripts/player/player_combat.gd" id="4"]
+
+[sub_resource type="RectangleShape2D" id="feet"]
+size = Vector2(10, 6)
+
+[node name="Player" type="CharacterBody2D"]
+collision_layer = 2
+collision_mask = 1
+motion_mode = 1
+script = ExtResource("1")
+
+[node name="Sprite" type="Sprite2D" parent="."]
+position = Vector2(0, -11)
+texture = ExtResource("3")
+hframes = 4
+vframes = 4
+script = ExtResource("2")
+
+[node name="Collision" type="CollisionShape2D" parent="."]
+position = Vector2(0, -3)
+shape = SubResource("feet")
+
+[node name="Camera" type="Camera2D" parent="."]
+position = Vector2(0, -8)
+
+[node name="Combat" type="Node" parent="."]
+script = ExtResource("4")

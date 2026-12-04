@@ -1,0 +1,8 @@
+{
+  "wooden_sword": { "name": "Wooden Sword", "description": "A practice blade carved from ash.", "category": "weapon", "stack_limit": 1, "attack_bonus": 4, "icon": "res://assets/items/wooden_sword.png" },
+  "rusty_sword": { "name": "Rusty Sword", "description": "Pitted iron that still holds an edge.", "category": "weapon", "stack_limit": 1, "attack_bonus": 6, "icon": "res://assets/items/rusty_sword.png" },
+  "basic_helmet": { "name": "Basic Helmet", "description": "A dented tin cap.", "category": "helmet", "stack_limit": 1, "defense_bonus": 2, "icon": "res://assets/items/basic_helmet.png" },
+  "leather_armor": { "name": "Leather Armor", "description": "Stitched hide that softens blows.", "category": "chest", "stack_limit": 1, "defense_bonus": 3, "icon": "res://assets/items/leather_armor.png" },
+  "health_potion": { "name": "Health Potion", "description": "Restores 40 HP.", "category": "consumable", "stack_limit": 10, "heal": 40, "icon": "res://assets/items/health_potion.png" },
+  "gold_coins": { "name": "Gold Coins", "description": "The meadow's common coin.", "category": "currency", "stack_limit": 999, "icon": "res://assets/items/gold_coins.png" }
+}

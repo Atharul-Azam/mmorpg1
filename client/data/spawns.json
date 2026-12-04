@@ -1,0 +1,7 @@
+{
+  "areas": [
+    { "name": "south_meadow", "monster": "slime", "rect": [23, 22, 8, 7], "max_alive": 4, "respawn_delay": 8 },
+    { "name": "east_bank", "monster": "goblin", "rect": [37, 3, 9, 10], "max_alive": 3, "respawn_delay": 14 },
+    { "name": "east_woods", "monster": "wolf", "rect": [37, 20, 9, 9], "max_alive": 2, "respawn_delay": 18 }
+  ]
+}

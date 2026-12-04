@@ -1,0 +1,25 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://scripts/monsters/monster.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/monsters/monster_view.gd" id="2"]
+[ext_resource type="Script" path="res://scripts/monsters/health_bar.gd" id="3"]
+
+[sub_resource type="RectangleShape2D" id="feet"]
+size = Vector2(10, 6)
+
+[node name="Monster" type="CharacterBody2D"]
+collision_layer = 4
+collision_mask = 1
+motion_mode = 1
+script = ExtResource("1")
+
+[node name="Sprite" type="Sprite2D" parent="."]
+script = ExtResource("2")
+
+[node name="Collision" type="CollisionShape2D" parent="."]
+position = Vector2(0, -3)
+shape = SubResource("feet")
+
+[node name="HealthBar" type="Node2D" parent="."]
+z_index = 5
+script = ExtResource("3")

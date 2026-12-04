@@ -1,0 +1,30 @@
+{
+  "slime": {
+    "name": "Slime", "sprite": "res://assets/monsters/slime.png", "max_hp": 30, "attack": 8, "defense": 0,
+    "speed": 28, "detect_range": 60, "aggro_range": 100, "attack_range": 14, "attack_cooldown": 1.4, "xp_reward": 15,
+    "loot": [
+      { "item": "gold_coins", "chance": 0.8, "min": 1, "max": 5 },
+      { "item": "health_potion", "chance": 0.25 },
+      { "item": "wooden_sword", "chance": 0.1 }
+    ]
+  },
+  "goblin": {
+    "name": "Goblin", "sprite": "res://assets/monsters/goblin.png", "max_hp": 55, "attack": 12, "defense": 2,
+    "speed": 42, "detect_range": 80, "aggro_range": 130, "attack_range": 18, "attack_cooldown": 1.2, "xp_reward": 30,
+    "loot": [
+      { "item": "gold_coins", "chance": 1.0, "min": 3, "max": 12 },
+      { "item": "rusty_sword", "chance": 0.15 },
+      { "item": "basic_helmet", "chance": 0.2 },
+      { "item": "health_potion", "chance": 0.2 }
+    ]
+  },
+  "wolf": {
+    "name": "Wolf", "sprite": "res://assets/monsters/wolf.png", "max_hp": 45, "attack": 15, "defense": 1,
+    "speed": 62, "detect_range": 100, "aggro_range": 160, "attack_range": 16, "attack_cooldown": 1.0, "xp_reward": 40,
+    "loot": [
+      { "item": "leather_armor", "chance": 0.2 },
+      { "item": "health_potion", "chance": 0.35 },
+      { "item": "gold_coins", "chance": 0.5, "min": 2, "max": 8 }
+    ]
+  }
+}

@@ -1,0 +1,5 @@
+# Godot's local cache (keep the *.import and *.uid files it creates; commit those)
+.godot/
+build/
+__pycache__/
+.env
