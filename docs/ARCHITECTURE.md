@@ -15,9 +15,12 @@ client/            Godot 4 project
   scripts/monsters/ brain (AI), stats, body, view, spawner, spawn rules
   scripts/ui/      HUD, inventory window
   scripts/effects/ floating text, slash
+  scripts/net/     auth, connection, match, chat, local sync, remote players
+  addons/          Nakama Godot SDK 3.4.0
   scenes/  assets/  tests/
 tools/             art generator and static validator
-server/            not created yet (Nakama milestone)
+server/src/        Nakama TypeScript module (match, matchmaking, auth hooks, rules)
+docker-compose.yml PostgreSQL + Nakama 3.30.0
 ```
 
 ## Boundaries
@@ -36,11 +39,29 @@ server/            not created yet (Nakama milestone)
 - A solid tile blocks its whole 16×16 cell.
 - Base resolution 480×270, integer scaled.
 
-## Planned multiplayer (not implemented)
+## Multiplayer (protocol version 1)
 
-- Nakama and PostgreSQL run with Docker Compose.
-- An authoritative match per zone receives input intents, simulates movement against the
-  same map JSON, and broadcasts state. The client predicts and reconciles.
-- Nakama server code cannot be written in GDScript; its runtimes are Go, TypeScript/JavaScript
-  and Lua. TypeScript is the proposed choice, so movement rules will exist in both languages
-  and need shared test cases to stay in step.
+One authoritative match per world, 15 ticks per second, `MAX_PLAYERS` each (default 10).
+The RPC `find_match` returns a match with room.
+
+| Op | Direction | Body (all also carry `v`) |
+| --- | --- | --- |
+| 1 input | to server | `seq, x, y` (each -1..1) |
+| 2 chat | to server | `text` |
+| 3 hello | to server | asks for a welcome |
+| 4 respawn | to server | asks to return to spawn |
+| 101 welcome | to client | `sid, max, players` |
+| 102 snapshot | to client | `tick, players: [[sid,x,y,facing,moving]]` |
+| 103 / 104 | to client | player joined `player` / left `sid` |
+| 105 chat | to client | `sid, name, text, ts` |
+| 106 error | to client | `code, message` |
+
+- The client moves immediately and sends its intent. It snaps to the server if it drifts more than
+  24 px, and eases onto the server position when standing still.
+- Remote players are drawn about 120 ms behind.
+- Identity and names come from the session, never from message bodies. Names are the unique
+  username, fixed at registration.
+- Chat: 200 characters, 5 messages per 10 s. Messages: 40 per second per player.
+- Server movement rules mirror the client's; `map_data.generated.ts` is built from the client map.
+- Local death asks the server for a respawn. The server cannot verify health yet (milestone 4), so
+  a modified client can use this to jump back to spawn, at most once per 2.5 s.

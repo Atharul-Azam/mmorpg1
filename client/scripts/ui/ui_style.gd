@@ -31,6 +31,10 @@ static func theme() -> Theme:
 	result.set_stylebox("hover", "Button", box(PANEL, WOOD_LIGHT, 2.0))
 	result.set_stylebox("pressed", "Button", box(PANEL, GOLD, 2.0))
 	result.set_color("font_color", "Button", TEXT)
+	result.set_stylebox("normal", "LineEdit", box(INK, WOOD, 2.0))
+	result.set_stylebox("focus", "LineEdit", box(Color.TRANSPARENT, GOLD, 2.0))
+	result.set_color("font_color", "LineEdit", TEXT)
+	result.set_color("font_color", "CheckBox", TEXT)
 	return result
 
 

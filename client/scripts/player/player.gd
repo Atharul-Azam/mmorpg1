@@ -19,6 +19,8 @@ var stats: PlayerStats
 var spawn_point := Vector2.ZERO
 ## Set while a menu is open; attacking is disabled but walking is not.
 var menu_open := false
+## The direction asked for this frame; online play sends it to the server.
+var intent := Vector2.ZERO
 var _respawn_left := 0.0
 var _protected_left := 0.0
 
@@ -33,6 +35,7 @@ func setup(player_stats: PlayerStats, start: Vector2) -> void:
 
 func _physics_process(delta: float) -> void:
 	if stats.is_dead():
+		intent = Vector2.ZERO
 		_respawn_left -= delta
 		if _respawn_left <= 0.0:
 			_respawn()
@@ -41,6 +44,7 @@ func _physics_process(delta: float) -> void:
 
 	var typing := PlayerInput.is_typing(get_viewport())
 	var direction := Vector2.ZERO if typing else PlayerInput.direction()
+	intent = direction
 	velocity = MovementRules.velocity_for(direction)
 	var before := position
 	move_and_slide()

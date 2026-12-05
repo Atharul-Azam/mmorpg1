@@ -21,7 +21,7 @@ def check(ok, message):
         errors.append(message)
 
 
-for source in [*CLIENT.rglob("*.gd"), *CLIENT.rglob("*.tscn"), CLIENT / "project.godot"]:
+for source in [*(CLIENT / "scripts").rglob("*.gd"), *(CLIENT / "tests").rglob("*.gd"), *CLIENT.rglob("*.tscn"), CLIENT / "project.godot"]:
     for ref in re.findall(r'res://[\w./-]+\.\w+', source.read_text()):
         check((CLIENT / ref[6:]).is_file(), f"{source.name}: missing {ref}")
 
@@ -79,6 +79,12 @@ for area in areas:
     gap = min(max(abs(x - spawn[0]), abs(y - spawn[1])) for x, y in cells)
     reach = monsters[area["monster"]]["detect_range"] / size
     print(f"spawn {area['name']}: {len(cells)} tiles, {gap} tiles from player start (detects at {reach:.1f})")
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from export_server_map import TARGET, render  # noqa: E402
+
+check(TARGET.is_file() and TARGET.read_text() == render(),
+      "server map is out of date: run python3 tools/export_server_map.py")
 
 if len(sys.argv) > 1:
     atlas = Image.open(CLIENT / "assets/tiles/grassland_tiles.png")

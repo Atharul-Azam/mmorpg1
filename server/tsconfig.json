@@ -1,0 +1,23 @@
+{
+  "compilerOptions": {
+    "target": "es5",
+    "module": "none",
+    "rootDir": "./src",
+    "outFile": "./build/index.js",
+    "strict": true,
+    "types": [],
+    "skipLibCheck": true,
+    "removeComments": false
+  },
+  "files": [
+    "./node_modules/nakama-runtime/index.d.ts",
+    "./src/map_data.generated.ts",
+    "./src/protocol.ts",
+    "./src/movement.ts",
+    "./src/validation.ts",
+    "./src/match.ts",
+    "./src/matchmaking.ts",
+    "./src/auth.ts",
+    "./src/main.ts"
+  ]
+}
