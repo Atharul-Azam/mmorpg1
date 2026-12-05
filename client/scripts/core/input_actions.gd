@@ -9,6 +9,7 @@ const BINDINGS := {
 	"attack": [KEY_SPACE],
 	"interact": [KEY_E],
 	"toggle_inventory": [KEY_I],
+	"chat": [KEY_ENTER, KEY_KP_ENTER],
 }
 
 

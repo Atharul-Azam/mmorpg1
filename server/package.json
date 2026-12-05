@@ -1,0 +1,13 @@
+{
+  "name": "mosswater-server",
+  "private": true,
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "node --test test/unit.test.js",
+    "test:integration": "node --test test/integration.test.js"
+  },
+  "devDependencies": {
+    "nakama-runtime": "github:heroiclabs/nakama-common#v1.40.0",
+    "typescript": "5.9.3"
+  }
+}

@@ -1,0 +1,62 @@
+# Local development backend: PostgreSQL + Nakama with the world module.
+# Settings come from .env (copy .env.example). Ports listen on this PC only.
+name: mosswater
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: nakama
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in .env}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "nakama"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+  nakama:
+    build: ./server
+    depends_on:
+      postgres:
+        condition: service_healthy
+    entrypoint:
+      - "/bin/sh"
+      - "-ec"
+      - |
+        /nakama/nakama migrate up --database.address "postgres:$${POSTGRES_PASSWORD}@postgres:5432/nakama"
+        exec /nakama/nakama --name nakama1 \
+          --database.address "postgres:$${POSTGRES_PASSWORD}@postgres:5432/nakama" \
+          --runtime.js_entrypoint build/index.js \
+          --runtime.env "MAX_PLAYERS=$${MAX_PLAYERS}" \
+          --runtime.http_key "$${NAKAMA_HTTP_KEY}" \
+          --socket.server_key "$${NAKAMA_SERVER_KEY}" \
+          --session.encryption_key "$${NAKAMA_SESSION_KEY}" \
+          --session.refresh_encryption_key "$${NAKAMA_REFRESH_KEY}" \
+          --session.token_expiry_sec 7200 \
+          --session.refresh_token_expiry_sec 604800 \
+          --console.username "$${NAKAMA_CONSOLE_USER}" \
+          --console.password "$${NAKAMA_CONSOLE_PASSWORD}" \
+          --console.signing_key "$${NAKAMA_CONSOLE_SIGNING_KEY}"
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in .env}
+      MAX_PLAYERS: ${MAX_PLAYERS:-10}
+      NAKAMA_SERVER_KEY: ${NAKAMA_SERVER_KEY:?set it in .env}
+      NAKAMA_HTTP_KEY: ${NAKAMA_HTTP_KEY:?set it in .env}
+      NAKAMA_SESSION_KEY: ${NAKAMA_SESSION_KEY:?set it in .env}
+      NAKAMA_REFRESH_KEY: ${NAKAMA_REFRESH_KEY:?set it in .env}
+      NAKAMA_CONSOLE_USER: ${NAKAMA_CONSOLE_USER:?set it in .env}
+      NAKAMA_CONSOLE_PASSWORD: ${NAKAMA_CONSOLE_PASSWORD:?set it in .env}
+      NAKAMA_CONSOLE_SIGNING_KEY: ${NAKAMA_CONSOLE_SIGNING_KEY:?set it in .env}
+    ports:
+      - "127.0.0.1:7350:7350"
+      - "127.0.0.1:7351:7351"
+    healthcheck:
+      test: ["CMD", "/nakama/nakama", "healthcheck"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  postgres-data:
