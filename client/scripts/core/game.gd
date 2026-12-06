@@ -15,7 +15,15 @@ const PlayerInput := preload("res://scripts/player/player_input.gd")
 const PLAYER_SCENE := preload("res://scenes/player/player.tscn")
 const MAP_PATH := "res://maps/grassland.json"
 
+## A server drop was asked for (online play).
+signal pickup_requested(server_id: String)
+
+const RemoteCharacter := preload("res://scripts/net/remote_character.gd")
+
 @onready var world: Node2D = $World
+
+## Set before adding to the tree. Online, the server owns monsters, loot and the character.
+var online := false
 
 var player: CharacterBody2D
 var items: ItemDatabase
@@ -33,12 +41,16 @@ func _ready() -> void:
 	items = ItemDatabase.new()
 	if not (items.load_items() and world.load_map(MAP_PATH)):
 		return
-	character = Character.new(items)
-	character.inventory.add("wooden_sword", 1)
-	character.inventory.add("health_potion", 2)
+	if online:
+		character = RemoteCharacter.new(items)
+	else:
+		character = Character.new(items)
+		character.inventory.add("wooden_sword", 1)
+		character.inventory.add("health_potion", 2)
 
 	player = PLAYER_SCENE.instantiate()
 	player.setup(character.stats, world.map.spawn_position())
+	player.server_controlled = online
 	world.entities.add_child(player)
 	player.set_camera_limits(world.map.bounds())
 	var navigation := Navigation.new(world.map)
@@ -50,6 +62,8 @@ func _ready() -> void:
 	drops = DropManager.new()
 	add_child(drops)
 	drops.setup(items, world.map, world.entities)
+	if online:
+		return
 	spawner = MonsterSpawner.new()
 	add_child(spawner)
 	spawner.setup(world.map, navigation, world.entities, player)
@@ -71,7 +85,7 @@ func _create_ui() -> void:
 	character.stats.leveled_up.connect(_on_leveled_up)
 	character.stats.died.connect(func() -> void: hud.show_banner("You have fallen", 2.5))
 	player.respawned.connect(func() -> void: hud.notify("You wake at the crossroads"))
-	player.hurt.connect(func(amount: int) -> void: _float_text(player.position, str(amount), Color("ff8a8a")))
+	player.hurt.connect(func(amount: int) -> void: float_text(player.position, str(amount), Color("ff8a8a")))
 
 
 func _process(_delta: float) -> void:
@@ -93,6 +107,9 @@ func pick_up_nearest() -> int:
 	var drop := drops.nearest(player.position)
 	if drop == null:
 		return 0
+	if drop.server_id != "":
+		pickup_requested.emit(drop.server_id)
+		return 0
 	var item_name: String = items.get_item(drop.item_id)["name"]
 	var taken := drop.collect_into(character.inventory)
 	hud.notify("+%d %s" % [taken, item_name] if taken > 0 else "Inventory full")
@@ -105,7 +122,7 @@ func _on_monster_spawned(monster: CharacterBody2D) -> void:
 
 
 func _on_monster_damaged(monster: CharacterBody2D, amount: int) -> void:
-	_float_text(monster.position, str(amount), Color("fff3c4"))
+	float_text(monster.position, str(amount), Color("fff3c4"))
 
 
 func _on_monster_died(monster: CharacterBody2D) -> void:
@@ -118,7 +135,7 @@ func _on_monster_died(monster: CharacterBody2D) -> void:
 
 func _on_leveled_up(level: int) -> void:
 	hud.show_banner("Level %d!" % level)
-	_float_text(player.position, "LEVEL UP", Color("e2ac3e"))
+	float_text(player.position, "LEVEL UP", Color("e2ac3e"))
 
 
 func _on_drop_confirmed(index: int) -> void:
@@ -127,7 +144,7 @@ func _on_drop_confirmed(index: int) -> void:
 		drops.spawn(stack["id"], stack["count"], player.position)
 
 
-func _float_text(at: Vector2, text: String, color: Color) -> void:
+func float_text(at: Vector2, text: String, color: Color) -> void:
 	var floating := FloatingText.new()
 	floating.setup(text, color)
 	floating.position = at + Vector2(0, -20)

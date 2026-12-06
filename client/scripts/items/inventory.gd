@@ -55,6 +55,22 @@ func add(id: String, count: int) -> int:
 	return left
 
 
+## Online play: mirror the server's slots. Entries are {"id", "count"} or null.
+func replace_all(entries: Array) -> void:
+	var slots: Array[Dictionary] = []
+	for i in SLOT_COUNT:
+		var entry: Variant = entries[i] if i < entries.size() else null
+		var stack := {}
+		if entry is Dictionary and entry.get("id") is String and _items.has_item(entry["id"]):
+			var count := int(entry.get("count", 0))
+			if count > 0:
+				stack = {"id": entry["id"], "count": count}
+		slots.append(stack)
+	if slots != _slots:
+		_slots = slots
+		changed.emit()
+
+
 ## Removes up to `count` from one slot and returns how many were removed.
 func remove_at(index: int, count: int) -> int:
 	if count <= 0 or stack_at(index).is_empty():

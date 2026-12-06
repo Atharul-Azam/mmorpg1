@@ -1,12 +1,14 @@
 extends RefCounted
 ## Joins the world match and turns its messages into signals.
 
-signal welcomed(own_sid: String, players: Array)
+signal welcomed(own_sid: String, players: Array, monsters: Array, drops: Array)
 signal snapshot_received(rows: Array)
 signal player_joined(player: Dictionary)
 signal player_left(sid: String)
 signal chat_received(sender: String, text: String, unix_ms: float)
 signal server_error(code: String, message: String)
+## Monsters, loot, combat and character messages, already validated.
+signal world_event(op: int, body: Dictionary)
 
 const Protocol := preload("res://scripts/net/protocol.gd")
 
@@ -65,7 +67,7 @@ func _on_match_state(data: Variant, socket_id: int) -> void:
 		return
 	match op:
 		Protocol.OP_WELCOME:
-			welcomed.emit(body["sid"], body["players"])
+			welcomed.emit(body["sid"], body["players"], body["monsters"], body["drops"])
 		Protocol.OP_SNAPSHOT:
 			snapshot_received.emit(body["players"])
 		Protocol.OP_PLAYER_JOIN:
@@ -76,3 +78,5 @@ func _on_match_state(data: Variant, socket_id: int) -> void:
 			chat_received.emit(body["name"], body["text"], float(body["ts"]))
 		Protocol.OP_ERROR:
 			server_error.emit(body["code"], body["message"])
+		_:
+			world_event.emit(op, body)

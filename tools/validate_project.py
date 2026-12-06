@@ -81,10 +81,11 @@ for area in areas:
     print(f"spawn {area['name']}: {len(cells)} tiles, {gap} tiles from player start (detects at {reach:.1f})")
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from export_server_map import TARGET, render  # noqa: E402
+from export_server_data import outputs  # noqa: E402
 
-check(TARGET.is_file() and TARGET.read_text() == render(),
-      "server map is out of date: run python3 tools/export_server_map.py")
+for target, text in outputs().items():
+    check(target.is_file() and target.read_text() == text,
+          f"{target.name} is out of date: run python3 tools/export_server_data.py")
 
 if len(sys.argv) > 1:
     atlas = Image.open(CLIENT / "assets/tiles/grassland_tiles.png")

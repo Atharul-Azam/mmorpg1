@@ -6,6 +6,8 @@ const Inventory := preload("res://scripts/items/inventory.gd")
 var item_id := ""
 var count := 0
 var collected := false
+## Set for drops owned by the server; those are only collected through it.
+var server_id := ""
 
 
 func setup(id: String, amount: int, icon: Texture2D) -> void:

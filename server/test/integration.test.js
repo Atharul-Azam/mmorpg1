@@ -1,138 +1,9 @@
 // Two or more real clients against a running Nakama server (see README).
-// Uses only Node 22 built-ins. NAKAMA_URL and NAKAMA_SERVER_KEY override the defaults.
+// Accounts, matches, movement and chat. NAKAMA_URL and NAKAMA_SERVER_KEY override the defaults.
 const test = require("node:test");
 const assert = require("node:assert");
 
-const URL_BASE = process.env.NAKAMA_URL || "http://127.0.0.1:7350";
-const SERVER_KEY = process.env.NAKAMA_SERVER_KEY || "defaultkey";
-const MAX_PLAYERS = Number(process.env.MAX_PLAYERS || 10);
-const OP = { INPUT: 1, CHAT: 2, HELLO: 3, RESPAWN: 4, WELCOME: 101, SNAPSHOT: 102, JOIN: 103, LEAVE: 104, CHAT_MSG: 105, ERROR: 106 };
-const run = Date.now().toString(36).slice(-6);
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
-async function http(path, body, auth) {
-    const response = await fetch(URL_BASE + path, {
-        method: "POST",
-        headers: { Authorization: auth || "Basic " + Buffer.from(SERVER_KEY + ":").toString("base64"), "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-    });
-    return { status: response.status, body: await response.json() };
-}
-
-const email = (name) => `${name}@example.test`;
-const authenticate = (name, { create, password = "correct-horse-1", username = name, mail = email(name) }) =>
-    http(`/v2/account/authenticate/email?create=${create}${create ? `&username=${encodeURIComponent(username)}` : ""}`,
-        { email: mail, password });
-
-class Client {
-    constructor(session) {
-        this.session = session;
-        this.messages = [];
-        this.waiting = new Map();
-        this.cid = 0;
-    }
-
-    static async create(name) {
-        let auth = await authenticate(name, { create: true });
-        assert.strictEqual(auth.status, 200, JSON.stringify(auth.body));
-        const client = new Client(auth.body);
-        client.name = name;
-        await client.connect();
-        return client;
-    }
-
-    async connect() {
-        this.messages = [];
-        this.socket = new WebSocket(`${URL_BASE.replace("http", "ws")}/ws?token=${this.session.token}`);
-        this.socket.onmessage = (event) => {
-            const data = JSON.parse(event.data);
-            if (data.cid && this.waiting.has(data.cid)) {
-                this.waiting.get(data.cid)(data);
-                this.waiting.delete(data.cid);
-            } else if (data.match_data) {
-                const text = Buffer.from(data.match_data.data || "", "base64").toString();
-                this.messages.push({ op: Number(data.match_data.op_code), body: JSON.parse(text) });
-            }
-        };
-        await new Promise((resolve, reject) => {
-            this.socket.onopen = resolve;
-            this.socket.onerror = () => reject(new Error("socket failed"));
-        });
-    }
-
-    request(message) {
-        const cid = String(++this.cid);
-        return new Promise((resolve) => {
-            this.waiting.set(cid, resolve);
-            this.socket.send(JSON.stringify({ cid, ...message }));
-        });
-    }
-
-    async findMatch() {
-        const result = await http("/v2/rpc/find_match", "", "Bearer " + this.session.token);
-        assert.strictEqual(result.status, 200, JSON.stringify(result.body));
-        return JSON.parse(result.body.payload).matchId;
-    }
-
-    async join(matchId, version = "1") {
-        const reply = await this.request({ match_join: { match_id: matchId, metadata: { v: version } } });
-        if (reply.match) {
-            this.matchId = matchId;
-            this.sid = reply.match.self.session_id;
-        }
-        return reply;
-    }
-
-    async enter() {
-        const reply = await this.join(await this.findMatch());
-        assert.ok(reply.match, JSON.stringify(reply));
-        this.send(OP.HELLO, {});
-        this.welcome = await this.next(OP.WELCOME);
-        return this.welcome;
-    }
-
-    sendRaw(op, text) {
-        this.socket.send(JSON.stringify({ match_data_send: { match_id: this.matchId, op_code: String(op), data: Buffer.from(text).toString("base64") } }));
-    }
-
-    send(op, body) {
-        this.sendRaw(op, JSON.stringify({ v: 1, ...body }));
-    }
-
-    async next(op, predicate = () => true, timeout = 3000) {
-        const end = Date.now() + timeout;
-        while (Date.now() < end) {
-            const index = this.messages.findIndex((m) => m.op === op && predicate(m.body));
-            if (index >= 0) return this.messages.splice(index, 1)[0].body;
-            await sleep(10);
-        }
-        throw new Error(`timed out waiting for op ${op}`);
-    }
-
-    // Where this client currently sees a player, from the newest snapshot.
-    async see(sid) {
-        this.messages = this.messages.filter((m) => m.op !== OP.SNAPSHOT);
-        const snapshot = await this.next(OP.SNAPSHOT);
-        const row = snapshot.players.find((p) => p[0] === sid);
-        return row && { x: row[1], y: row[2], facing: row[3], moving: row[4] };
-    }
-
-    async walk(dx, dy, ms) {
-        const end = Date.now() + ms;
-        let seq = this.seq || 0;
-        while (Date.now() < end) {
-            this.send(OP.INPUT, { seq: ++seq, x: dx, y: dy });
-            await sleep(100);
-        }
-        this.send(OP.INPUT, { seq: ++seq, x: 0, y: 0 });
-        this.seq = seq;
-        await sleep(200);
-    }
-
-    close() {
-        this.socket.close();
-    }
-}
+const { URL_BASE, MAX_PLAYERS, OP, run, sleep, http, authenticate, Client } = require("./client");
 
 let alice;
 let bob;
@@ -271,7 +142,6 @@ test("disconnect removes the player, reconnect brings them back", async () => {
     assert.strictEqual(refreshed.status, 200);
     alice.session = refreshed.body;
     await alice.connect();
-    alice.seq = 0;
     const welcome = await alice.enter();
     assert.strictEqual(welcome.players.length, 2);
     await bob.next(OP.JOIN, (b) => b.player.sid === alice.sid);
@@ -312,6 +182,7 @@ test("capacity is enforced and overflow gets a new match", async () => {
 test("wrong protocol version cannot join; logout ends the session", async () => {
     const old = await make("old");
     assert.ok((await old.join(await old.findMatch(), "0")).error);
+    assert.ok((await old.join(await old.findMatch(), "1")).error, "a version 1 client joined");
     const logout = await fetch(URL_BASE + "/v2/session/logout", {
         method: "POST",
         headers: { Authorization: "Bearer " + old.session.token, "Content-Type": "application/json" },

@@ -60,9 +60,10 @@ test("invalid movement and payloads are rejected", () => {
         { seq: 1.5, x: 0, y: 0 }, { seq: 1, x: "1", y: 0 }, {}]) {
         assert.strictEqual(server.parseInput(bad), null, JSON.stringify(bad));
     }
-    for (const bad of ["", "nonsense", "[]", "null", "5", '{"v":2}', '{"x":1}']) {
+    for (const bad of ["", "nonsense", "[]", "null", "5", '{"v":1}', '{"v":"2"}', '{"x":1}']) {
         assert.strictEqual(server.parsePayload(bad), null, bad);
     }
+    assert.ok(server.parsePayload('{"v":2}'));
 });
 
 test("chat is cleaned, length limited and rate limited", () => {

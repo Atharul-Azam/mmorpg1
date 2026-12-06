@@ -47,6 +47,18 @@ func unequip(slot: String, inventory: Inventory) -> bool:
 	return true
 
 
+## Online play: mirror the server's worn items, given as {slot: id}.
+func replace_all(worn: Dictionary) -> void:
+	var next := {}
+	for slot in SLOTS:
+		var id: Variant = worn.get(slot)
+		if id is String and _items.has_item(id):
+			next[slot] = id
+	if next != _worn:
+		_worn = next
+		changed.emit()
+
+
 func total(stat: String) -> int:
 	var sum := 0
 	for id: String in _worn.values():

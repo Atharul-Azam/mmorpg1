@@ -1,12 +1,10 @@
 // The authoritative world match. The server owns every position.
 var MATCH_NAME = "world";
-var TICK_RATE = 15;
 var DEFAULT_MAX_PLAYERS = 10;
 var INPUT_STALE_TICKS = 8; // stop a player whose client has gone quiet
 var JOIN_RESERVE_TICKS = TICK_RATE * 5;
 var EMPTY_MATCH_TICKS = TICK_RATE * 60;
 var MESSAGES_PER_SECOND = 40;
-var RESPAWN_INTERVAL_MS = 2500;
 
 interface Player {
     presence: nkruntime.Presence;
@@ -20,7 +18,8 @@ interface Player {
     inputTick: number;
     messages: number[];
     chats: number[];
-    lastRespawnMs: number;
+    userId: string;
+    lastAction: number; // highest action number handled, to ignore repeats
 }
 
 interface WorldState {
@@ -28,6 +27,9 @@ interface WorldState {
     pending: { [userId: string]: number }; // userId -> tick the join was accepted
     maxPlayers: number;
     emptyTicks: number;
+    world: World;
+    lastChangeTick: number;
+    lastSnapshot: string;
 }
 
 function maxPlayersFrom(env: { [key: string]: string }): number {
@@ -79,7 +81,10 @@ function removePlayer(state: WorldState, dispatcher: nkruntime.MatchDispatcher, 
 
 function matchInit(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkruntime.Nakama,
         params: { [key: string]: string }): { state: WorldState; tickRate: number; label: string } {
-    var state: WorldState = { players: {}, pending: {}, maxPlayers: maxPlayersFrom(ctx.env), emptyTicks: 0 };
+    var state: WorldState = {
+        players: {}, pending: {}, maxPlayers: maxPlayersFrom(ctx.env), emptyTicks: 0,
+        world: createWorld(Math.random), lastChangeTick: 0, lastSnapshot: "",
+    };
     return { state: state, tickRate: TICK_RATE, label: matchLabel() };
 }
 
@@ -129,7 +134,8 @@ function matchJoin(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkrunti
         var spawn = findSpawn(playerList(state));
         var player: Player = {
             presence: presence, x: spawn.x, y: spawn.y, facing: 0, moving: false,
-            inputX: 0, inputY: 0, seq: 0, inputTick: tick, messages: [], chats: [], lastRespawnMs: 0,
+            inputX: 0, inputY: 0, seq: 0, inputTick: tick, messages: [], chats: [],
+            userId: presence.userId, lastAction: 0,
         };
         var others: nkruntime.Presence[] = [];
         var present = playerList(state);
@@ -137,6 +143,9 @@ function matchJoin(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkrunti
             others.push(present[k].presence);
         }
         state.players[presence.sessionId] = player;
+        if (!state.world.characters[presence.userId]) {
+            state.world.characters[presence.userId] = createCharacter();
+        }
         if (others.length > 0) {
             send(dispatcher, OP_PLAYER_JOIN, { player: publicPlayer(player) }, others);
         }
@@ -200,28 +209,93 @@ function handleMessage(nk: nkruntime.Nakama, logger: nkruntime.Logger, dispatche
         for (var i = 0; i < list.length; i++) {
             players.push(publicPlayer(list[i]));
         }
+        var contents = worldContents(state.world);
         send(dispatcher, OP_WELCOME, {
             sid: player.presence.sessionId, max: state.maxPlayers, players: players,
+            monsters: contents.monsters, drops: contents.drops,
         }, [player.presence]);
-    } else if (message.opCode === OP_RESPAWN) {
-        // The client may ask to return to spawn; the server chooses where.
-        if (now - player.lastRespawnMs >= RESPAWN_INTERVAL_MS) {
-            player.lastRespawnMs = now;
-            var others: Vec[] = [];
-            var all = playerList(state);
-            for (var j = 0; j < all.length; j++) {
-                if (all[j] !== player) {
-                    others.push(all[j]);
-                }
-            }
-            var spawn = findSpawn(others);
-            player.x = spawn.x;
-            player.y = spawn.y;
-            player.inputX = 0;
-            player.inputY = 0;
-        }
+        state.world.characters[player.userId].dirty = true;
+        state.lastChangeTick = tick;
+    } else if (message.opCode === OP_ATTACK || message.opCode === OP_PICKUP || message.opCode === OP_ITEM_ACTION) {
+        handleAction(dispatcher, tick, state, player, message.opCode, payload);
     } else {
         sendError(dispatcher, player.presence, "unknown_op", "Message rejected.");
+    }
+}
+
+// Requests that change the world. Each carries an increasing number "n".
+function handleAction(dispatcher: nkruntime.MatchDispatcher, tick: number, state: WorldState, player: Player,
+        op: number, payload: { [key: string]: any }): void {
+    var n = payload.n;
+    if (!isFiniteNumber(n) || Math.floor(n) !== n) {
+        sendError(dispatcher, player.presence, "bad_action", "Request rejected.");
+        return;
+    }
+    if (n <= player.lastAction) {
+        return; // repeated or out of date
+    }
+    player.lastAction = n;
+    var world = state.world;
+    var sessionId = player.presence.sessionId;
+    var character = world.characters[player.userId];
+    var now = tick * TICK_MS;
+
+    if (op === OP_ATTACK) {
+        if (payload.facing !== 0 && payload.facing !== 1 && payload.facing !== 2 && payload.facing !== 3) {
+            sendError(dispatcher, player.presence, "bad_action", "Attack rejected.");
+            return;
+        }
+        playerAttack(world, state.players, sessionId, payload.facing, now, Math.random);
+        return;
+    }
+    if (op === OP_PICKUP) {
+        var problem = collectDrop(world, sessionId, player, payload.id);
+        if (problem === "inventory_full") {
+            sendError(dispatcher, player.presence, problem, "Inventory full.");
+        } else if (problem === "too_far") {
+            sendError(dispatcher, player.presence, problem, "Too far away.");
+        }
+        return;
+    }
+    var done = false;
+    if (payload.action === "equip") {
+        done = equipItem(character, payload.index, payload.item);
+    } else if (payload.action === "unequip") {
+        done = unequipItem(character, payload.slot);
+    } else if (payload.action === "use") {
+        done = useItem(character, payload.index, payload.item);
+    } else if (payload.action === "drop") {
+        var stack = takeStack(character, payload.index, payload.item);
+        if (stack) {
+            addDrop(world, stack.id, stack.count, player.x, player.y, now);
+            done = true;
+        }
+    }
+    if (!done) {
+        sendError(dispatcher, player.presence, "action_refused", "That is not possible right now.");
+        character.dirty = true; // resend, in case the client's view is stale
+    }
+}
+
+// Delivers queued world events, then each changed character to its owner only.
+function flushWorld(dispatcher: nkruntime.MatchDispatcher, state: WorldState): void {
+    var events = state.world.events;
+    for (var i = 0; i < events.length; i++) {
+        var to = events[i].to;
+        if (to === null) {
+            send(dispatcher, events[i].op, events[i].body);
+        } else if (state.players[to]) {
+            send(dispatcher, events[i].op, events[i].body, [state.players[to].presence]);
+        }
+    }
+    state.world.events = [];
+    var list = playerList(state);
+    for (var j = 0; j < list.length; j++) {
+        var character = state.world.characters[list[j].userId];
+        if (character.dirty) {
+            character.dirty = false;
+            send(dispatcher, OP_CHARACTER, publicCharacter(character), [list[j].presence]);
+        }
     }
 }
 
@@ -247,7 +321,8 @@ function matchLoop(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkrunti
     var snapshot: any[] = [];
     for (var j = 0; j < list.length; j++) {
         var player = list[j];
-        if (tick - player.inputTick > INPUT_STALE_TICKS) {
+        var dead = isDead(state.world.characters[player.userId]);
+        if (dead || tick - player.inputTick > INPUT_STALE_TICKS) {
             player.inputX = 0;
             player.inputY = 0;
         }
@@ -257,10 +332,31 @@ function matchLoop(ctx: nkruntime.Context, logger: nkruntime.Logger, nk: nkrunti
         player.facing = facingFor(direction, player.facing);
         player.x = next.x;
         player.y = next.y;
-        snapshot.push([player.presence.sessionId, Math.round(player.x * 100) / 100,
-            Math.round(player.y * 100) / 100, player.facing, player.moving ? 1 : 0]);
     }
-    send(dispatcher, OP_SNAPSHOT, { tick: tick, players: snapshot });
+
+    updateWorld(state.world, state.players, tick, Math.random);
+
+    for (var k = 0; k < list.length; k++) {
+        var p = list[k];
+        snapshot.push([p.presence.sessionId, Math.round(p.x * 100) / 100, Math.round(p.y * 100) / 100,
+            p.facing, p.moving ? 1 : 0, isDead(state.world.characters[p.userId]) ? 1 : 0]);
+    }
+    // Every tick while things change (and for a second after), then once a second.
+    var encoded = JSON.stringify(snapshot);
+    if (encoded !== state.lastSnapshot) {
+        state.lastSnapshot = encoded;
+        state.lastChangeTick = tick;
+    }
+    flushWorld(dispatcher, state);
+    if (tick - state.lastChangeTick <= TICK_RATE || tick % IDLE_SNAPSHOT_TICKS === 0) {
+        send(dispatcher, OP_SNAPSHOT, { tick: tick, players: snapshot });
+    }
+    if (tick % MONSTER_SYNC_TICKS === 0) {
+        var changed = changedMonsters(state.world);
+        if (changed.length > 0) {
+            send(dispatcher, OP_MONSTER_STATE, { monsters: changed });
+        }
+    }
     return { state: state };
 }
 
