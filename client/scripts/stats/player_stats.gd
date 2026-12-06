@@ -85,6 +85,24 @@ func gain_xp(amount: int) -> void:
 	changed.emit()
 
 
+## Online play: take the server's values. `announce` is off for the first sync.
+func apply_state(new_level: int, new_xp: int, new_hp: int, new_max_hp: int, attack: int, armor: int,
+		announce := true) -> void:
+	var was_dead := is_dead()
+	var old_level := level
+	level = clampi(new_level, 1, MAX_LEVEL)
+	max_hp = maxi(1, new_max_hp)
+	hp = clampi(new_hp, 0, max_hp)
+	xp = maxi(0, new_xp)
+	base_attack = maxi(0, attack)
+	base_defense = maxi(0, armor)
+	if is_dead() and not was_dead:
+		died.emit()
+	elif announce and level > old_level:
+		leveled_up.emit(level)
+	changed.emit()
+
+
 func set_equipment_bonus(attack: int, armor: int) -> void:
 	attack_bonus = maxi(0, attack)
 	defense_bonus = maxi(0, armor)

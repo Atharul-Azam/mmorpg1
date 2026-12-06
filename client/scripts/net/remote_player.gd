@@ -1,16 +1,18 @@
 extends Node2D
-## Another player: draws their server positions slightly in the past, smoothly.
+## Another player, drawn from the server's positions.
 
 const PlayerSprite := preload("res://scripts/player/player_sprite.gd")
+const Interpolator := preload("res://scripts/net/interpolator.gd")
 const NameTag := preload("res://scripts/net/name_tag.gd")
 const SHEET := preload("res://assets/characters/player.png")
 
 const DELAY := 0.12
 const TINT := Color(0.86, 0.9, 1.0)
+const DEAD_TINT := Color(0.55, 0.55, 0.68)
 
 var _sprite: PlayerSprite
-var _samples: Array[Dictionary] = []
-var _clock := 0.0
+var _path := Interpolator.new(DELAY)
+var _dead := false
 
 
 ## Call before adding to the tree.
@@ -30,26 +32,46 @@ func setup(player_name: String, at: Vector2, facing: int) -> void:
 	add_child(tag)
 
 
-func push_state(at: Vector2, facing: int, moving: bool) -> void:
-	_samples.append({"time": _clock, "at": at, "facing": clampi(facing, 0, 3), "moving": moving})
-	if _samples.size() > 30:
-		_samples.pop_front()
+func push_state(at: Vector2, facing: int, moving: bool, dead: bool) -> void:
+	_path.push(at, {"facing": clampi(facing, 0, 3), "moving": moving})
+	_set_dead(dead)
+
+
+func teleport(at: Vector2) -> void:
+	position = at
+	_path.reset(at, {"facing": 0, "moving": false})
+	_set_dead(false)
+
+
+func face(facing: int) -> void:
+	_sprite.facing = clampi(facing, 0, 3) as PlayerSprite.Facing
+	_path.push(position, {"facing": clampi(facing, 0, 3), "moving": false})
+
+
+func facing_vector() -> Vector2:
+	return _sprite.facing_vector()
+
+
+func flash() -> void:
+	if _dead:
+		return
+	_sprite.modulate = Color(1.0, 0.4, 0.4)
+	create_tween().tween_property(_sprite, "modulate", TINT, 0.2)
+
+
+func _set_dead(dead: bool) -> void:
+	if dead == _dead:
+		return
+	_dead = dead
+	_sprite.rotation = PI / 2.0 if dead else 0.0
+	_sprite.modulate = DEAD_TINT if dead else TINT
 
 
 func _process(delta: float) -> void:
-	_clock += delta
-	if _samples.is_empty():
+	var now := _path.advance(delta)
+	if now.is_empty():
 		return
-	var render_time := _clock - DELAY
-	while _samples.size() > 1 and float(_samples[1]["time"]) <= render_time:
-		_samples.pop_front()
-	var from := _samples[0]
-	var target: Vector2 = from["at"]
-	if _samples.size() > 1:
-		var to := _samples[1]
-		var span := maxf(0.001, float(to["time"]) - float(from["time"]))
-		var weight := clampf((render_time - float(from["time"])) / span, 0.0, 1.0)
-		target = target.lerp(to["at"], weight)
-	position = target
-	_sprite.facing = int(from["facing"]) as PlayerSprite.Facing
-	_sprite.animate(Vector2.ZERO, from["moving"], delta)
+	position = now["at"]
+	if not _dead:
+		_sprite.facing = int(now["info"]["facing"]) as PlayerSprite.Facing
+		_sprite.animate(Vector2.ZERO, now["info"]["moving"], delta)

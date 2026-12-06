@@ -3,6 +3,7 @@ extends CharacterBody2D
 
 signal hurt(amount: int)
 signal respawned
+signal swung(facing: int)
 
 const MovementRules := preload("res://scripts/player/movement_rules.gd")
 const PlayerInput := preload("res://scripts/player/player_input.gd")
@@ -23,6 +24,9 @@ var menu_open := false
 var intent := Vector2.ZERO
 var _respawn_left := 0.0
 var _protected_left := 0.0
+## Online play: the server decides damage, death and respawn.
+var server_controlled := false
+var _down := false
 
 
 ## Call before adding to the tree.
@@ -36,10 +40,13 @@ func setup(player_stats: PlayerStats, start: Vector2) -> void:
 func _physics_process(delta: float) -> void:
 	if stats.is_dead():
 		intent = Vector2.ZERO
-		_respawn_left -= delta
-		if _respawn_left <= 0.0:
-			_respawn()
+		if not server_controlled:
+			_respawn_left -= delta
+			if _respawn_left <= 0.0:
+				_respawn()
 		return
+	if _down:
+		_stand_up()
 	_protected_left = maxf(0.0, _protected_left - delta)
 
 	var typing := PlayerInput.is_typing(get_viewport())
@@ -59,7 +66,10 @@ func _physics_process(delta: float) -> void:
 func try_attack() -> bool:
 	if stats.is_dead() or menu_open:
 		return false
-	return combat.try_attack(position, sprite.facing_vector(), stats.attack_power())
+	if not combat.try_attack(position, sprite.facing_vector(), stats.attack_power()):
+		return false
+	swung.emit(int(sprite.facing))
+	return true
 
 
 func is_targetable() -> bool:
@@ -73,8 +83,23 @@ func receive_attack(attack: int) -> void:
 	if lost > 0:
 		hurt.emit(lost)
 		if not stats.is_dead():
-			sprite.modulate = Color(1.0, 0.4, 0.4)
-			create_tween().tween_property(sprite, "modulate", Color.WHITE, 0.2)
+			_flash()
+
+
+## Online play: shows a hit the server reported. `hp_left` is the server's value.
+func show_hit(amount: int, hp_left: int) -> void:
+	hurt.emit(amount)
+	if hp_left > 0:
+		_flash()
+
+
+## Online play: the server moved us back to the spawn point.
+func respawn_at(at: Vector2) -> void:
+	spawn_point = at
+	position = at
+	_stand_up()
+	camera.reset_smoothing()
+	respawned.emit()
 
 
 func set_camera_limits(area: Rect2i) -> void:
@@ -85,17 +110,28 @@ func set_camera_limits(area: Rect2i) -> void:
 	camera.reset_smoothing()
 
 
+func _flash() -> void:
+	sprite.modulate = Color(1.0, 0.4, 0.4)
+	create_tween().tween_property(sprite, "modulate", Color.WHITE, 0.2)
+
+
 func _on_died() -> void:
 	_respawn_left = RESPAWN_SECONDS
 	velocity = Vector2.ZERO
+	_down = true
 	sprite.rotation = PI / 2.0
 	sprite.modulate = Color(0.6, 0.6, 0.7)
 
 
-func _respawn() -> void:
-	position = spawn_point
+func _stand_up() -> void:
+	_down = false
 	sprite.rotation = 0.0
 	sprite.modulate = Color.WHITE
+
+
+func _respawn() -> void:
+	position = spawn_point
+	_stand_up()
 	_protected_left = PROTECTION_SECONDS
 	stats.revive()
 	camera.reset_smoothing()

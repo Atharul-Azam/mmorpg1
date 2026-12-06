@@ -40,12 +40,13 @@ function clampDirection(x: number, y: number): Vec {
 
 // Moves one step, one axis at a time, stopping flush against solid tiles.
 // A step must be shorter than a tile.
-function stepPosition(position: Vec, direction: Vec, seconds: number): Vec {
+function stepPosition(position: Vec, direction: Vec, seconds: number, speed?: number): Vec {
     var dir = clampDirection(direction.x, direction.y);
     var x = position.x;
     var y = position.y;
-    var dx = dir.x * PLAYER_SPEED * seconds;
-    var dy = dir.y * PLAYER_SPEED * seconds;
+    var pace = speed === undefined ? PLAYER_SPEED : speed;
+    var dx = dir.x * pace * seconds;
+    var dy = dir.y * pace * seconds;
 
     if (dx !== 0) {
         if (boxIsFree(x + dx, y)) {

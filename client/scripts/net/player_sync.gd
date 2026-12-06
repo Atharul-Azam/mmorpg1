@@ -32,8 +32,7 @@ func setup(player: CharacterBody2D, match_manager: MatchManager) -> void:
 ## Called on joining: take the server's position.
 func start(at: Vector2) -> void:
 	_player.spawn_point = at
-	if not _player.stats.is_dead():
-		_teleport(at)
+	_teleport(at)
 	_seq = 0
 	_last_sent = Vector2.ZERO
 	active = true
@@ -80,4 +79,3 @@ func _on_respawned() -> void:
 	if active:
 		_history.clear()
 		_ignore_until = _clock + 0.5
-		_match.send(Protocol.OP_RESPAWN, {})

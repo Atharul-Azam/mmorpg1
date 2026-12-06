@@ -79,6 +79,7 @@ func _start_game(online: bool) -> void:
 	_menu.queue_free()
 	_menu = null
 	_game = GAME_SCENE.instantiate()
+	_game.online = online
 	add_child(_game)
 	if online:
 		_online = OnlineSession.new()
